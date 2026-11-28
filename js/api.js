@@ -20,6 +20,11 @@ export class ApiError extends Error {
   constructor(kind, status) { super(kind); this.kind = kind; this.status = status || 0; }
 }
 
+// Relais optionnel (voir relay/worker.js) : il garde la clé côté serveur et ajoute les en-têtes CORS.
+export const DEFAULT_RELAY = '';
+export const getRelay = () => (store.get('foot:relay') || DEFAULT_RELAY || '').replace(/\/+$/, '');
+export const setRelay = (u) => (u ? store.set('foot:relay', String(u).trim()) : store.del('foot:relay'));
+export const hasAccess = () => !!(getRelay() || getKey());
 export const getKey = () => store.get('foot:key') || '';
 export const setKey = (k) => (k ? store.set('foot:key', String(k).trim()) : store.del('foot:key'));
 
@@ -36,12 +41,15 @@ async function slot() {
 }
 
 export async function getJSON(path, { retried = false } = {}) {
+  const relay = getRelay();
   const key = getKey();
-  if (!key) throw new ApiError('nokey');
+  if (!relay && !key) throw new ApiError('nokey');
   await slot();
   let res;
   try {
-    res = await fetch(BASE + path, { headers: { 'X-Auth-Token': key, Accept: 'application/json' } });
+    res = relay
+      ? await fetch(`${relay}/v4${path}`, { headers: { Accept: 'application/json' } })
+      : await fetch(BASE + path, { headers: { 'X-Auth-Token': key, Accept: 'application/json' } });
   } catch (e) {
     throw new ApiError('network');
   }

@@ -1,7 +1,7 @@
 // Coque de l'application : menu latéral, routage par hash, chargement et actualisation des données.
 
 import { h, s, clear, store, fmtStamp, spinner } from './util.js';
-import { COMPS, loadComp, cachedComp, getKey } from './api.js';
+import { COMPS, loadComp, cachedComp, hasAccess } from './api.js';
 import { buildComp } from './model.js';
 import * as dashboard from './views/dashboard.js';
 import * as standings from './views/standings.js';
@@ -54,7 +54,7 @@ function build(code, raw) {
 
 const bg = new Set();
 function background(code) {
-  if (bg.has(code) || !getKey()) return;
+  if (bg.has(code) || !hasAccess()) return;
   bg.add(code);
   state.loading = true; paintStatus();
   loadComp(code).then((raw) => {
@@ -90,7 +90,7 @@ const ctx = {
     } finally { state.loading = false; paintStatus(); }
   },
   async refresh({ force = false } = {}) {
-    if (!getKey()) { renderRoute(); return; }
+    if (!hasAccess()) { renderRoute(); return; }
     state.loading = true; paintStatus();
     try { await loadComp(comp, { force }); state.offline = false; } catch (e) { state.offline = true; }
     state.loading = false;
@@ -168,7 +168,7 @@ function paintStatus() {
   if (state.loading) { statusEl.textContent = 'Actualisation en cours…'; statusEl.className = 'status busy'; }
   else if (state.offline && state.updatedAt) { statusEl.textContent = `Hors ligne, données du ${fmtStamp(state.updatedAt)}`; statusEl.className = 'status warn'; }
   else if (state.updatedAt) { statusEl.textContent = `Dernière actualisation : ${fmtStamp(state.updatedAt)}`; statusEl.className = 'status'; }
-  else { statusEl.textContent = getKey() ? 'Aucune donnée chargée' : 'Clé d’accès à saisir'; statusEl.className = 'status warn'; }
+  else { statusEl.textContent = hasAccess() ? 'Aucune donnée chargée' : 'Clé d’accès à saisir'; statusEl.className = 'status warn'; }
   refreshBtn.disabled = state.loading;
 }
 refreshBtn.addEventListener('click', () => ctx.refresh({ force: true }));
@@ -177,7 +177,7 @@ window.addEventListener('online', () => background(comp));
 setInterval(() => { if (!document.hidden) background(comp); }, 5 * 60e3);
 
 // ---------- démarrage ----------
-if (!getKey() && !location.hash && !cachedComp(comp)) location.hash = '#/reglages';
+if (!hasAccess() && !location.hash && !cachedComp(comp)) location.hash = '#/reglages';
 paintStatus();
 renderRoute();
 

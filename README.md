@@ -8,6 +8,8 @@ Site statique : aucun serveur, aucune compilation. Hébergé avec GitHub Pages (
 
 Source unique : [football-data.org](https://www.football-data.org/) (offre gratuite). Elle demande une clé personnelle gratuite, saisie dans la page **Réglages** de l'application et conservée uniquement dans le navigateur de la personne : **aucune clé n'est dans le code**.
 
+Si le navigateur ne peut pas appeler football-data.org directement (règle CORS), utilise le relais gratuit `relay/worker.js` (Cloudflare Workers, secret `FD_KEY`) et saisis son adresse dans Réglages. La clé reste alors côté serveur.
+
 Rien n'est inventé : si une donnée n'est pas fournie, la page l'indique.
 
 ## Limites de l'offre gratuite
