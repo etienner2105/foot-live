@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0b0a">
+<meta name="description" content="Foot Live : classements, matchs, scores du jour, buteurs, statistiques et comparateur d'équipes pour la Ligue 1, la Premier League, la Liga, la Serie A, la Bundesliga et la Ligue des champions.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Foot Live">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Foot Live</title>
+<script>
+  try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('foot:theme')) || 'dark'; } catch (e) { document.documentElement.dataset.theme = 'dark'; }
+</script>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<a class="skip" href="#main">Aller au contenu</a>
+<div class="app">
+  <aside class="side" id="side" aria-label="Navigation principale">
+    <a class="brand" href="#/" aria-label="Foot Live, accueil">
+      <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8l3.5 2.5-1.3 4.1H9.8L8.5 10.5z"/></svg></span>
+      <span class="brand-t"><b>Foot Live</b><i>Six compétitions</i></span>
+    </a>
+    <nav><ul id="nav" class="nav"></ul></nav>
+    <div class="side-foot">
+      <button type="button" class="link-btn" id="theme-btn">Passer en thème clair</button>
+      <p>Données : football-data.org.</p>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+  <div class="col">
+    <header class="top">
+      <button type="button" class="icon-btn" id="menu-btn" aria-label="Ouvrir le menu" aria-controls="side" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <span class="top-title"><b>Foot Live</b></span>
+      <span class="status" id="status" role="status" aria-live="polite"></span>
+      <button type="button" class="btn small" id="refresh">Actualiser</button>
+    </header>
+    <main id="main" tabindex="-1"><div class="loading" role="status"><span class="dot"></span>Chargement…</div></main>
+  </div>
+</div>
+<noscript><p class="notice" style="margin:1rem">Cette application a besoin de JavaScript.</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
