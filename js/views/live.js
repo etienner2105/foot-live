@@ -1,5 +1,5 @@
 // Direct : scores du jour (hier, aujourd'hui, demain) pour les six compétitions.
-// L'offre gratuite de football-data.org diffuse les scores avec un léger retard : ce n'est pas du temps réel.
+// Les scores viennent d'ESPN et sont relevés toutes les minutes : ce n'est pas un flux en temps réel.
 
 import { h, fmtDay, fmtStamp } from '../util.js';
 import { COMPS, loadToday, describeError } from '../api.js';
@@ -13,7 +13,7 @@ export function render(ctx) {
   root.destroy = () => { dead = true; if (timer) clearInterval(timer); };
   root.append(pageHead('Direct', 'Les matchs d’hier, d’aujourd’hui et de demain dans les six compétitions suivies.',
     h('button', { type: 'button', class: 'btn ghost small', onclick: () => load(true) }, 'Actualiser')));
-  root.append(h('p', { class: 'notice' }, 'Scores avec un léger retard : l’offre gratuite de football-data.org n’est pas du temps réel. La page se met à jour toute seule chaque minute.'));
+  root.append(h('p', { class: 'notice' }, 'Les scores sont relevés toutes les minutes : ils peuvent avoir quelques instants de retard sur le terrain.'));
   const host = h('div');
   root.append(host);
   let first = true;

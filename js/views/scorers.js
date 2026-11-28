@@ -1,28 +1,27 @@
-// Meilleurs buteurs de la compétition.
+// Meilleurs buteurs : somme des buts détaillés dans les matchs de la compétition.
 
 import { h } from '../util.js';
-import { pageHead, compSelect, loadInto, table, teamLink, unavailableBox, crest } from './common.js';
+import { pageHead, compSelect, loadInto, table, teamLink, unavailableBox } from './common.js';
 
 export function render(ctx) {
   const root = h('div');
-  root.append(pageHead('Buteurs', 'Classement des meilleurs buteurs de la compétition.', compSelect(ctx)));
+  root.append(pageHead('Buteurs', 'Classement des buteurs, calculé à partir des buts relevés match par match.', compSelect(ctx)));
   const host = h('div');
   root.append(host);
   loadInto(ctx, host, (D) => {
     const sc = D.scorers;
-    if (!sc || !sc.length) return unavailableBox('Buteurs indisponibles', 'Le fournisseur n’a pas publié de classement des buteurs pour cette compétition, ou pas encore de but.');
-    const any = (k) => sc.some((x) => x[k] != null);
-    return h('section', { class: 'card' }, h('h2', null, `Meilleurs buteurs, ${D.comp.name}`),
-      table([
-        { label: '#', get: (r, i) => i + 1 },
-        { label: 'Joueur', align: 'l', get: (r) => h('span', { class: 'who' }, h('b', null, r.name), r.nat ? h('small', null, r.nat) : null) },
-        { label: 'Équipe', align: 'l', get: (r) => (r.t ? teamLink(D.code, { id: r.t.id, name: r.t.n, short: r.t.s, tla: r.t.t, crest: r.t.c }) : null) },
-        { label: 'Matchs', hide: 'hide-s', get: (r) => r.p },
-        { label: 'Buts', cls: 'strong', get: (r) => r.g },
-        any('a') ? { label: 'Passes', title: 'Passes décisives', hide: 'hide-s', get: (r) => r.a } : null,
-        any('pen') ? { label: 'Pén.', title: 'Buts sur penalty', hide: 'hide-m', get: (r) => r.pen } : null,
-      ].filter(Boolean), sc, { caption: 'Meilleurs buteurs' }),
-      h('p', { class: 'note' }, 'Les colonnes absentes ne sont pas fournies par le service pour cette compétition.'));
+    if (!sc || sc.coverage < 0.5) return unavailableBox('Buteurs indisponibles', 'Le détail des buteurs n’est pas fourni pour cette compétition, ou pas encore de but.');
+    const wrap = h('section', { class: 'card' }, h('h2', null, `Meilleurs buteurs, ${D.comp.name}`));
+    if (sc.coverage < 0.98) wrap.append(h('p', { class: 'notice' }, `Classement partiel : les buteurs ne sont détaillés que pour ${Math.round(sc.coverage * 100)} % des matchs avec des buts. Certains totaux peuvent être sous-estimés.`));
+    wrap.append(table([
+      { label: '#', get: (r, i) => i + 1 },
+      { label: 'Joueur', align: 'l', get: (r) => h('b', null, r.name) },
+      { label: 'Équipe', align: 'l', get: (r) => (r.team ? teamLink(D.code, r.team) : null) },
+      { label: 'Buts', cls: 'strong', get: (r) => r.goals },
+      { label: 'Dont pén.', hide: 'hide-s', title: 'Buts sur penalty', get: (r) => r.pens },
+    ], sc.list, { caption: 'Meilleurs buteurs' }),
+    h('p', { class: 'note' }, 'Les buts contre son camp ne sont pas comptés. Les passes décisives ne sont pas fournies.'));
+    return wrap;
   });
   return root;
 }

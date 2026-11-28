@@ -138,14 +138,10 @@ export function loadInto(ctx, host, build, { code, label } = {}) {
 }
 
 export function errorBox(ctx, e) {
-  const kind = e && e.kind;
-  const needKey = kind === 'nokey' || kind === 'badkey';
   return h('div', { class: 'empty big' },
-    h('strong', null, needKey ? 'Une clé d’accès est nécessaire' : 'Les données ne sont pas disponibles'),
+    h('strong', null, 'Les données ne sont pas disponibles'),
     h('p', null, `${describeError(e).replace(/^./, (c) => c.toUpperCase())}. Rien n’est affiché plutôt que des chiffres incertains.`),
-    needKey
-      ? h('a', { class: 'btn', href: '#/reglages' }, 'Saisir la clé d’accès')
-      : h('button', { type: 'button', class: 'btn', onclick: () => ctx.refresh({ force: true }) }, 'Réessayer'));
+    h('button', { type: 'button', class: 'btn', onclick: () => ctx.refresh({ force: true }) }, 'Réessayer'));
 }
 
 export const num = (v) => (v == null ? '–' : fmtInt(v));

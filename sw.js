@@ -1,8 +1,8 @@
-const CACHE = 'foot-live-v2';
+const CACHE = 'foot-live-v3';
 const SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
   'js/main.js', 'js/api.js', 'js/model.js', 'js/util.js', 'js/charts.js',
   'js/views/common.js', 'js/views/dashboard.js', 'js/views/standings.js', 'js/views/matches.js', 'js/views/live.js',
-  'js/views/teams.js', 'js/views/scorers.js', 'js/views/stats.js', 'js/views/compare.js', 'js/views/news.js', 'js/views/settings.js'];
+  'js/views/teams.js', 'js/views/scorers.js', 'js/views/stats.js', 'js/views/compare.js', 'js/views/news.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.all(SHELL.map((u) => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));

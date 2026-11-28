@@ -15,7 +15,7 @@ export function normMatch(r, teams) {
   const team = (id) => { const x = id != null && teams[id]; return x ? { id: x.id, name: x.n, short: x.s, tla: x.t, crest: x.c } : null; };
   return {
     id: r.id, date: new Date(r.d), status: r.st, md: r.md, stage: r.stg, group: r.grp,
-    home: team(r.h), away: team(r.a), hs: r.hs, as: r.as, hh: r.hh, ha: r.ha, winner: r.w, duration: r.dur, ref: r.ref, comp: r.comp || null,
+    home: team(r.h), away: team(r.a), hs: r.hs, as: r.as, hh: r.hh, ha: r.ha, winner: r.w, duration: r.dur, ref: r.ref, venue: r.ven || null, events: r.ev || [], comp: r.comp || null,
   };
 }
 
@@ -63,15 +63,19 @@ export function buildComp(raw, comp) {
     }
   }
   const finished = matches.filter((m) => isFinished(m) && hasScore(m));
+  if (table && table.total.length) {
+    for (const side of ['home', 'away']) if (!table[side].length) table[side] = derivedTable(finished, table.total, side);
+  }
   const mds = [...new Set(matches.map((m) => m.md).filter((x) => x != null))].sort((a, b) => a - b);
   const apiMd = st && st.season && st.season.md;
   const D = {
     code: comp.code, comp, raw, teams, matches, finished, table, mds,
-    scorers: raw.scorers || null,
+    scorers: null,
     season: (st && st.season) || null,
     updatedAt: raw.t || null, stale: !!raw.stale, warnings: raw.warnings || [],
     hasLeagueTable: !!(table && table.total.length),
   };
+  D.scorers = computeScorers(finished);
   D.currentMd = apiMd != null ? apiMd : (finished.length ? finished[finished.length - 1].md : mds[0] || null);
   return D;
 }
@@ -164,4 +168,43 @@ export function nextMatches(D, n = 6) {
 }
 export function lastMatches(D, n = 6) {
   return D.finished.slice(-n).reverse();
+}
+
+// Classement domicile / extérieur recalculé à partir des scores (le fournisseur ne le publie pas).
+function derivedTable(finished, total, side) {
+  const rec = new Map(total.map((r) => [r.team.id, { team: r.team, played: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0 }]));
+  for (const m of finished) {
+    const t = side === 'home' ? m.home : m.away;
+    const r = t && rec.get(t.id);
+    if (!r) continue;
+    const gf = side === 'home' ? m.hs : m.as, ga = side === 'home' ? m.as : m.hs;
+    r.played++; r.gf += gf; r.ga += ga;
+    if (gf > ga) r.w++; else if (gf < ga) r.l++; else r.d++;
+  }
+  return [...rec.values()].map((r) => ({ ...r, pts: 3 * r.w + r.d, gd: r.gf - r.ga }))
+    .sort((a, b) => b.pts - a.pts || b.gd - a.gd || b.gf - a.gf).map((r, i) => ({ pos: i + 1, ...r }));
+}
+
+// Buteurs : somme des buts relevés dans les événements des matchs (hors contre son camp).
+// coverage = part des matchs dont tous les buts sont détaillés ; en dessous, le classement est incomplet.
+function computeScorers(finished) {
+  const withGoals = finished.filter((m) => m.hs + m.as > 0);
+  if (!withGoals.length) return null;
+  const byPlayer = new Map();
+  let covered = 0;
+  for (const m of withGoals) {
+    const goals = m.events.filter((e) => e.k === 'goal' || e.k === 'pen' || e.k === 'own');
+    if (goals.length === m.hs + m.as) covered++;
+    for (const e of goals) {
+      if (e.k === 'own' || !e.p) continue;
+      const team = e.t != null && m.home && m.home.id === e.t ? m.home : e.t != null && m.away && m.away.id === e.t ? m.away : null;
+      const key = `${e.p}|${e.t}`;
+      const r = byPlayer.get(key) || { name: e.p, team, goals: 0, pens: 0 };
+      r.goals++; if (e.k === 'pen') r.pens++;
+      byPlayer.set(key, r);
+    }
+  }
+  const coverage = covered / withGoals.length;
+  const list = [...byPlayer.values()].sort((a, b) => b.goals - a.goals || a.name.localeCompare(b.name)).slice(0, 30);
+  return list.length ? { list, coverage } : null;
 }

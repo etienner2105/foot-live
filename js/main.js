@@ -1,7 +1,7 @@
 // Coque de l'application : menu latéral, routage par hash, chargement et actualisation des données.
 
 import { h, s, clear, store, fmtStamp, spinner } from './util.js';
-import { COMPS, loadComp, cachedComp, hasAccess } from './api.js';
+import { COMPS, loadComp, cachedComp } from './api.js';
 import { buildComp } from './model.js';
 import * as dashboard from './views/dashboard.js';
 import * as standings from './views/standings.js';
@@ -12,7 +12,6 @@ import * as scorers from './views/scorers.js';
 import * as stats from './views/stats.js';
 import * as compare from './views/compare.js';
 import * as news from './views/news.js';
-import * as settings from './views/settings.js';
 
 const ICONS = {
   home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
@@ -24,7 +23,6 @@ const ICONS = {
   chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   news: 'M5 4h11v16H7a2 2 0 0 1-2-2zM16 8h3v10a2 2 0 0 1-2 2M8 8h5M8 12h5M8 16h3',
   scale: 'M12 4v16M6 20h12M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z',
-  gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-1-3-2 .5-1.5-1.5.5-2-3-1-1 2h-2l-1-2-3 1 .5 2L6 8.5 4 8l-1 3 2 1v2l-2 1 1 3 2-.5L7.5 19l-.5 2 3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .5 1-3-2-1z',
 };
 
 const NAV = [
@@ -37,7 +35,6 @@ const NAV = [
   { id: 'stats', label: 'Statistiques', icon: 'chart', view: stats },
   { id: 'comparateur', label: 'Comparateur', icon: 'scale', view: compare },
   { id: 'actus', label: 'Actualités', icon: 'news', view: news },
-  { id: 'reglages', label: 'Réglages', icon: 'gear', view: settings },
 ];
 
 const state = { updatedAt: null, loading: false, offline: false };
@@ -54,7 +51,7 @@ function build(code, raw) {
 
 const bg = new Set();
 function background(code) {
-  if (bg.has(code) || !hasAccess()) return;
+  if (bg.has(code)) return;
   bg.add(code);
   state.loading = true; paintStatus();
   loadComp(code).then((raw) => {
@@ -90,14 +87,13 @@ const ctx = {
     } finally { state.loading = false; paintStatus(); }
   },
   async refresh({ force = false } = {}) {
-    if (!hasAccess()) { renderRoute(); return; }
     state.loading = true; paintStatus();
     try { await loadComp(comp, { force }); state.offline = false; } catch (e) { state.offline = true; }
     state.loading = false;
     const c = cachedComp(comp); if (c) state.updatedAt = c.t;
     paintStatus(); renderRoute({ keepScroll: true });
   },
-  clearData() { COMPS.forEach((c) => store.del(`foot:c:${c.code}`)); memo.clear(); state.updatedAt = null; paintStatus(); },
+  clearData() { COMPS.forEach((c) => store.del(`foot:c2:${c.code}`)); memo.clear(); state.updatedAt = null; paintStatus(); },
 };
 
 const main = document.getElementById('main');
@@ -168,7 +164,7 @@ function paintStatus() {
   if (state.loading) { statusEl.textContent = 'Actualisation en cours…'; statusEl.className = 'status busy'; }
   else if (state.offline && state.updatedAt) { statusEl.textContent = `Hors ligne, données du ${fmtStamp(state.updatedAt)}`; statusEl.className = 'status warn'; }
   else if (state.updatedAt) { statusEl.textContent = `Dernière actualisation : ${fmtStamp(state.updatedAt)}`; statusEl.className = 'status'; }
-  else { statusEl.textContent = hasAccess() ? 'Aucune donnée chargée' : 'Clé d’accès à saisir'; statusEl.className = 'status warn'; }
+  else { statusEl.textContent = 'Aucune donnée chargée'; statusEl.className = 'status warn'; }
   refreshBtn.disabled = state.loading;
 }
 refreshBtn.addEventListener('click', () => ctx.refresh({ force: true }));
@@ -177,7 +173,6 @@ window.addEventListener('online', () => background(comp));
 setInterval(() => { if (!document.hidden) background(comp); }, 5 * 60e3);
 
 // ---------- démarrage ----------
-if (!hasAccess() && !location.hash && !cachedComp(comp)) location.hash = '#/reglages';
 paintStatus();
 renderRoute();
 

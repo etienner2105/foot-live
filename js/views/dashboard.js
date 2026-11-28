@@ -58,12 +58,12 @@ export function render(ctx) {
     wrap.append(grid);
 
     const grid2 = h('div', { class: 'grid-2' });
-    const sc = (D.scorers || []).slice(0, 5);
+    const sc = D.scorers && D.scorers.coverage >= 0.5 ? D.scorers.list.slice(0, 5) : [];
     grid2.append(h('section', { class: 'card' }, h('div', { class: 'row between' }, h('h2', null, 'Meilleurs buteurs'), h('a', { href: '#/buteurs' }, 'Voir tout')),
       sc.length ? table([
         { label: '#', get: (r, i) => i + 1 },
-        { label: 'Joueur', align: 'l', get: (r) => h('span', { class: 'who' }, h('b', null, r.name), h('small', null, r.t ? r.t.s : '')) },
-        { label: 'Buts', cls: 'strong', get: (r) => r.g },
+        { label: 'Joueur', align: 'l', get: (r) => h('span', { class: 'who' }, h('b', null, r.name), h('small', null, r.team ? r.team.short : '')) },
+        { label: 'Buts', cls: 'strong', get: (r) => r.goals },
       ], sc, { caption: 'Meilleurs buteurs' }) : emptyState('Buteurs indisponibles', 'Le classement des buteurs n’est pas fourni pour cette compétition pour l’instant.')));
     const st = compStats(D);
     grid2.append(h('section', { class: 'card' }, h('div', { class: 'row between' }, h('h2', null, 'La saison en chiffres'), h('a', { href: '#/stats' }, 'Statistiques')),
@@ -74,7 +74,7 @@ export function render(ctx) {
         { label: 'Matchs nuls', value: Math.round(st.draw * 100) + ' %' },
       ]) : emptyState('Pas encore de statistiques', 'Elles se calculent à partir des matchs terminés.')));
     wrap.append(grid2);
-    if (D.updatedAt) wrap.append(h('p', { class: 'note' }, `Données de la compétition actualisées le ${fmtStamp(D.updatedAt)}. Les scores de l’offre gratuite peuvent avoir quelques minutes de retard.`));
+    if (D.updatedAt) wrap.append(h('p', { class: 'note' }, `Données de la compétition actualisées le ${fmtStamp(D.updatedAt)}. Les scores peuvent avoir quelques instants de retard.`));
     return wrap;
   });
   return root;

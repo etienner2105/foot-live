@@ -4,6 +4,19 @@ import { h, fmtFull, fmtDay, fmtTimeOfDay, fmtDMY } from '../util.js';
 import { isFinished, isLive, hasScore, stageFR, statusFR, headToHead, teamStats } from '../model.js';
 import { pageHead, compSelect, select, matchRow, loadInto, emptyState, teamLink, crest, teamName, unavailableBox, tiles } from './common.js';
 
+function eventsList(m) {
+  const ev = m.events || [];
+  if (!ev.length) {
+    return isFinished(m) || isLive(m)
+      ? unavailableBox('Buts et cartons', 'Le détail du match n’est pas fourni par la source pour cette rencontre.')
+      : h('p', { class: 'sub' }, 'Les buts et les cartons apparaîtront pendant le match.');
+  }
+  const LABEL = { goal: 'But', pen: 'But sur penalty', own: 'But contre son camp', yellow: 'Carton jaune', red: 'Carton rouge' };
+  return h('ul', { class: 'plain events' }, ev.map((e) => h('li', null,
+    h('span', { class: 'ev-min' }, e.m || ''), h('b', null, e.p || 'Joueur non précisé'),
+    h('span', { class: 'muted' }, ` ${LABEL[e.k]}${e.t != null ? `, ${e.t === (m.home && m.home.id) ? teamName(m.home) : e.t === (m.away && m.away.id) ? teamName(m.away) : ''}` : ''}`))));
+}
+
 function dayGroups(list) {
   const out = [];
   list.forEach((m) => {
@@ -30,10 +43,16 @@ function list(ctx, args) {
     const useMd = D.mds.length > 1;
     let md = args[0] ? +args[0] : D.currentMd;
     if (useMd && !D.mds.includes(md)) md = D.mds[0];
+    // Sans numéro de journée fourni, le calendrier est découpé par mois.
+    const monthKey = (m) => `${m.date.getFullYear()}-${String(m.date.getMonth() + 1).padStart(2, '0')}`;
+    const months = [...new Set(D.matches.map(monthKey))].sort();
+    const nowKey = monthKey({ date: new Date() });
+    let month = args[0] && months.includes(args[0]) ? args[0] : months.includes(nowKey) ? nowKey : months[months.length - 1];
+    const monthLabel = (k) => { const [y, mo] = k.split('-'); const s = new Date(+y, +mo - 1, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }); return s.charAt(0).toUpperCase() + s.slice(1); };
     const body = h('div');
     const paint = () => {
       body.replaceChildren();
-      const ms = useMd ? D.matches.filter((m) => m.md === md) : D.matches;
+      const ms = useMd ? D.matches.filter((m) => m.md === md) : D.matches.filter((m) => monthKey(m) === month);
       if (!ms.length) { body.append(emptyState('Aucun match', 'Rien à afficher pour cette sélection.')); return; }
       dayGroups(ms).forEach((g) => body.append(h('section', { class: 'card' }, h('h2', null, fmtDay(g.date)),
         h('div', { class: 'matches' }, g.list.map((m) => matchRow(m, D.code, { })))),
@@ -46,6 +65,13 @@ function list(ctx, args) {
         id: 'md-select', label: 'Journée', value: md,
         options: D.mds.map((x) => ({ value: x, label: `Journée ${x}${x === D.currentMd ? ' (en cours)' : ''}` })),
         onChange: (v) => { md = +v; paint(); },
+      })));
+    }
+    else {
+      wrap.append(h('div', { class: 'fields' }, select({
+        id: 'month-select', label: 'Mois', value: month,
+        options: months.map((k) => ({ value: k, label: monthLabel(k) })),
+        onChange: (v) => { month = v; paint(); },
       })));
     }
     wrap.append(body);
@@ -63,7 +89,7 @@ function detail(ctx, args) {
   const run = (D) => {
     const m = D.matches.find((x) => x.id === id);
     if (!m) return emptyState('Match introuvable', 'Ce match n’est pas dans les données de la compétition.', h('a', { class: 'btn ghost', href: '#/matchs' }, 'Retour aux matchs'));
-    const box = h('div');
+    const box = h('div', { class: 'stack' });
     box.append(pageHead(`${teamName(m.home)} – ${teamName(m.away)}`, `${D.comp.name}${m.md != null && D.mds.length > 1 ? `, journée ${m.md}` : ''}${m.stage && m.stage !== 'REGULAR_SEASON' ? `, ${stageFR(m.stage).toLowerCase()}` : ''}`,
       h('a', { class: 'btn ghost small', href: '#/matchs' }, 'Tous les matchs')));
     const score = hasScore(m) && (isFinished(m) || isLive(m));
@@ -76,9 +102,9 @@ function detail(ctx, args) {
     box.append(h('section', { class: 'card' }, h('h2', null, 'Informations'),
       h('dl', { class: 'facts wide' },
         h('div', null, h('dt', null, 'Date'), h('dd', null, fmtFull(m.date))),
-        m.ref ? h('div', null, h('dt', null, 'Arbitre'), h('dd', null, m.ref)) : null,
-        m.duration && m.duration !== 'REGULAR' ? h('div', null, h('dt', null, 'Déroulement'), h('dd', null, m.duration === 'EXTRA_TIME' ? 'Prolongations' : m.duration === 'PENALTY_SHOOTOUT' ? 'Tirs au but' : m.duration)) : null),
-      unavailableBox('Buteurs, compositions et statistiques du match', 'L’offre gratuite de football-data.org ne les fournit pas : ils ne sont donc pas affichés.')));
+        m.venue ? h('div', null, h('dt', null, 'Stade'), h('dd', null, m.venue)) : null,
+        m.duration && m.duration !== 'REGULAR' ? h('div', null, h('dt', null, 'Déroulement'), h('dd', null, m.duration === 'EXTRA_TIME' ? 'Prolongations' : m.duration === 'PENALTY_SHOOTOUT' ? 'Tirs au but' : m.duration)) : null)));
+    box.append(h('section', { class: 'card' }, h('h2', null, 'Faits de match'), eventsList(m)));
     if (m.home && m.away) {
       const hh = headToHead(D, m.home.id, m.away.id).games.filter((x) => x.id !== m.id);
       const sa = teamStats(D, m.home.id), sb = teamStats(D, m.away.id);

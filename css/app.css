@@ -395,3 +395,5 @@ a.tm:hover span { text-decoration: underline; text-decoration-color: var(--red);
   .match { grid-template-columns: 3.6rem minmax(0, 1fr) 3.2rem minmax(0, 1fr); gap: 0.3rem; font-size: 0.88rem; }
   .scoreboard { grid-template-columns: minmax(0, 1fr); }
 }
+.ev-min { display: inline-block; min-width: 3.2rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.events li { padding: 0.15rem 0; }
