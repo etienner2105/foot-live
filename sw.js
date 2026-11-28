@@ -1,4 +1,4 @@
-const CACHE = 'foot-live-v3';
+const CACHE = 'foot-live-v4';
 const SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
   'js/main.js', 'js/api.js', 'js/model.js', 'js/util.js', 'js/charts.js',
   'js/views/common.js', 'js/views/dashboard.js', 'js/views/standings.js', 'js/views/matches.js', 'js/views/live.js',
@@ -22,7 +22,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' })
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy));
