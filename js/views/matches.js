@@ -39,7 +39,11 @@ function list(ctx, args) {
   root.append(host);
   loadInto(ctx, host, (D) => {
     const wrap = h('div');
-    if (!D.matches.length) return emptyState('Calendrier indisponible', 'Le fournisseur n’a pas publié de matchs pour cette compétition.');
+    if (!D.matches.length) {
+      const d = D.diag;
+      return emptyState('Calendrier indisponible', 'La source n’a renvoyé aucun match pour cette compétition.',
+        d ? h('details', null, h('summary', null, 'Détails techniques'), h('p', { class: 'note' }, `Calendrier général : ${d.scoreboardRows} match(s) reçu(s) sur ${d.chunks} mois demandés (${d.failed} échec(s)). Calendriers par équipe : ${d.fallbackTeams == null ? 'non utilisés' : d.fallbackTeams + ' équipe(s) avec des matchs'}.`)) : null);
+    }
     const useMd = D.mds.length > 1;
     let md = args[0] ? +args[0] : D.currentMd;
     if (useMd && !D.mds.includes(md)) md = D.mds[0];

@@ -96,8 +96,9 @@ export function compactEvents(events, compCode) {
   for (const ev of events || []) {
     const c = (ev.competitions || [])[0];
     if (!c) continue;
-    const home = (c.competitors || []).find((x) => x.homeAway === 'home');
-    const away = (c.competitors || []).find((x) => x.homeAway === 'away');
+    const cs = c.competitors || [];
+    const home = cs.find((x) => x.homeAway === 'home') || cs.find((x) => x.order === 1);
+    const away = cs.find((x) => x.homeAway === 'away') || cs.find((x) => x.order === 2);
     if (!home || !away) continue;
     const h = teamOf(home.team), a = teamOf(away.team);
     if (!h || !a) continue;
@@ -105,7 +106,8 @@ export function compactEvents(events, compCode) {
     const type = (ev.status && ev.status.type) || (c.status && c.status.type) || {};
     const st = statusOf(type);
     const hasScore = type.state === 'in' || type.state === 'post';
-    const sc = (x) => (hasScore && x.score != null && x.score !== '' && !isNaN(+x.score) ? +x.score : null);
+    const raw = (x) => (x.score && typeof x.score === 'object' ? (x.score.value != null ? x.score.value : x.score.displayValue) : x.score);
+    const sc = (x) => { const v = raw(x); return hasScore && v != null && v !== '' && !isNaN(+v) ? +v : null; };
     const hs = sc(home), as = sc(away);
     const name = type.name || '';
     rows.push({
@@ -162,7 +164,7 @@ async function scoreboard(slug, range, code) {
 }
 
 // ---------- chargement d'une compétition ----------
-const key = (code) => `foot:c2:${code}`;
+const key = (code) => `foot:c3:${code}`;
 const TTL = 10 * 60e3;
 const inflight = new Map();
 export const cachedComp = (code) => store.get(key(code));
@@ -189,13 +191,26 @@ export function loadComp(code, { force = false } = {}) {
       for (const r of ranges) {
         try { acc = mergeMatches(acc, await scoreboard(slug, r, code)); got++; } catch (e) { failed++; out.lastError = e.kind; }
       }
+      out.diag = { scoreboardRows: acc ? acc.rows.length : 0, failed, chunks: ranges.length };
+      // Plan B : si le calendrier global est vide, on lit le calendrier de chaque équipe du classement.
+      if ((!acc || !acc.rows.length) && out.standings && out.standings.total.length) {
+        let n = 0;
+        for (const r of out.standings.total) {
+          try {
+            const j = await getJSON(`${BASE}/site/v2/sports/soccer/${slug}/teams/${r.t.id}/schedule?season=${seasonStart(now).getUTCFullYear()}`, { retries: 1 });
+            const part = compactEvents(j.events, code);
+            if (part.rows.length) { acc = mergeMatches(acc, part); n++; }
+          } catch (e) { /* équipe ignorée */ }
+        }
+        out.diag.fallbackTeams = n;
+      }
       if (failed) out.warnings.push(got ? 'calendrier partiel' : 'matchs');
-      if (got) out.matches = acc;
+      if (acc) out.matches = acc;
     } catch (e) { out.warnings.push('matchs'); out.lastError = e.kind; }
     if (!out.standings && !out.matches) throw new ApiError(out.lastError || 'server');
     if (out.warnings.length < 2) out.t = Date.now();
     out.stale = out.warnings.length > 0;
-    store.set(key(code), { t: out.t, standings: out.standings, matches: out.matches });
+    store.set(key(code), { t: out.t, standings: out.standings, matches: out.matches, diag: out.diag });
     return out;
   })().finally(() => inflight.delete(code));
   inflight.set(code, p);

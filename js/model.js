@@ -72,7 +72,7 @@ export function buildComp(raw, comp) {
     code: comp.code, comp, raw, teams, matches, finished, table, mds,
     scorers: null,
     season: (st && st.season) || null,
-    updatedAt: raw.t || null, stale: !!raw.stale, warnings: raw.warnings || [],
+    diag: raw.diag || null, updatedAt: raw.t || null, stale: !!raw.stale, warnings: raw.warnings || [],
     hasLeagueTable: !!(table && table.total.length),
   };
   D.scorers = computeScorers(finished);
