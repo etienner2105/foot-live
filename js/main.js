@@ -93,7 +93,7 @@ const ctx = {
     const c = cachedComp(comp); if (c) state.updatedAt = c.t;
     paintStatus(); renderRoute({ keepScroll: true });
   },
-  clearData() { COMPS.forEach((c) => store.del(`foot:c3:${c.code}`)); memo.clear(); state.updatedAt = null; paintStatus(); },
+  clearData() { COMPS.forEach((c) => store.del(`foot:c4:${c.code}`)); memo.clear(); state.updatedAt = null; paintStatus(); },
 };
 
 const main = document.getElementById('main');

@@ -164,7 +164,7 @@ async function scoreboard(slug, range, code) {
 }
 
 // ---------- chargement d'une compétition ----------
-const key = (code) => `foot:c3:${code}`;
+const key = (code) => `foot:c4:${code}`;
 const TTL = 10 * 60e3;
 const inflight = new Map();
 export const cachedComp = (code) => store.get(key(code));
@@ -192,16 +192,29 @@ export function loadComp(code, { force = false } = {}) {
         try { acc = mergeMatches(acc, await scoreboard(slug, r, code)); got++; } catch (e) { failed++; out.lastError = e.kind; }
       }
       out.diag = { scoreboardRows: acc ? acc.rows.length : 0, failed, chunks: ranges.length };
-      // Plan B : si le calendrier global est vide, on lit le calendrier de chaque équipe du classement.
-      if ((!acc || !acc.rows.length) && out.standings && out.standings.total.length) {
+      // Les matchs à venir ne sont pas toujours dans le calendrier général : on lit alors le calendrier de
+      // chaque équipe du classement (au plus toutes les 6 h, car cela représente une vingtaine de requêtes).
+      const upcoming = (r) => r.st === 'TIMED' && Date.parse(r.d) > now.getTime();
+      const needFixtures = !acc || !acc.rows.some(upcoming);
+      out.fxT = old.fxT || null;
+      if (needFixtures && out.standings && out.standings.total.length && (!old.fxT || now.getTime() - old.fxT > 6 * 3600e3)) {
+        const ids = new Set(out.standings.total.map((r) => r.t.id));
         let n = 0;
         for (const r of out.standings.total) {
           try {
             const j = await getJSON(`${BASE}/site/v2/sports/soccer/${slug}/teams/${r.t.id}/schedule?season=${seasonStart(now).getUTCFullYear()}`, { retries: 1 });
-            const part = compactEvents(j.events, code);
+            const evs = (j.events || []).filter((ev) => {
+              const lg = (ev.league && (ev.league.slug || ev.league.abbreviation)) || ev.leagueSlug || null;
+              if (lg) return String(lg).toLowerCase() === slug;
+              if (code === 'CL') return false; // sans indication de compétition, on ne mélange pas avec les championnats
+              const cs = ((ev.competitions || [])[0] || {}).competitors || [];
+              return cs.length === 2 && cs.every((c) => c.team && ids.has(+c.team.id));
+            });
+            const part = compactEvents(evs, code);
             if (part.rows.length) { acc = mergeMatches(acc, part); n++; }
           } catch (e) { /* équipe ignorée */ }
         }
+        out.fxT = now.getTime();
         out.diag.fallbackTeams = n;
       }
       if (failed) out.warnings.push(got ? 'calendrier partiel' : 'matchs');
@@ -210,7 +223,7 @@ export function loadComp(code, { force = false } = {}) {
     if (!out.standings && !out.matches) throw new ApiError(out.lastError || 'server');
     if (out.warnings.length < 2) out.t = Date.now();
     out.stale = out.warnings.length > 0;
-    store.set(key(code), { t: out.t, standings: out.standings, matches: out.matches, diag: out.diag });
+    store.set(key(code), { t: out.t, standings: out.standings, matches: out.matches, diag: out.diag, fxT: out.fxT });
     return out;
   })().finally(() => inflight.delete(code));
   inflight.set(code, p);
