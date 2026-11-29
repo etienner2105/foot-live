@@ -267,3 +267,34 @@ export async function loadSummary(code, eventId) {
   store.set(k, { t: Date.now(), done: !!(j.header && j.header.competitions && j.header.competitions[0] && j.header.competitions[0].status && j.header.competitions[0].status.type && j.header.competitions[0].status.type.completed), v });
   return v;
 }
+
+// ---------- statistiques par joueur (passes décisives, matchs, cartons…) ----------
+// Endpoint utilisé par les pages de statistiques d'ESPN. Sa forme n'est pas documentée : l'analyse est
+// volontairement tolérante, et tout ce qui n'est pas reconnu reste absent.
+const PLAYER_STATS = { goals: 'g', totalGoals: 'g', goalAssists: 'a', assists: 'a', appearances: 'p', gamesPlayed: 'p', yellowCards: 'y', redCards: 'r', shotsOnTarget: 'sot', totalShots: 'sh', saves: 'sv' };
+
+export async function loadPlayers(code) {
+  const k = `foot:p1:${code}`;
+  const hit = store.get(k);
+  if (hit && Date.now() - hit.t < 3 * 3600e3) return hit.v;
+  const year = seasonStart().getUTCFullYear();
+  const j = await getJSON(`https://site.web.api.espn.com/apis/common/v3/sports/soccer/${slugOf(code)}/statistics/byathlete?season=${year}&limit=100&page=1`, { retries: 1 });
+  const top = {};
+  (j.categories || []).forEach((c) => { top[c.name] = c.names || []; });
+  const rows = [];
+  for (const a of j.athletes || []) {
+    const ath = a.athlete || {};
+    if (!ath.displayName) continue;
+    const st = {};
+    for (const c of a.categories || []) {
+      const names = c.names || top[c.name] || [];
+      const vals = c.values || c.totals || [];
+      names.forEach((n, i) => { const key = PLAYER_STATS[n]; const v = vals[i]; if (key && v != null && !isNaN(parseFloat(v)) && st[key] == null) st[key] = parseFloat(v); });
+    }
+    if (!Object.keys(st).length) continue;
+    rows.push({ id: ath.id || null, name: ath.displayName, team: ath.teamShortName || ath.teamName || (ath.team && (ath.team.shortDisplayName || ath.team.displayName)) || null, st });
+  }
+  const v = { rows, total: (j.pagination && j.pagination.count) || null };
+  store.set(k, { t: Date.now(), v });
+  return v;
+}
