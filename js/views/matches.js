@@ -1,8 +1,10 @@
 // Matchs : calendrier par journée, résultats, et fiche d'un match.
 
 import { h, fmtFull, fmtDay, fmtTimeOfDay, fmtDMY } from '../util.js';
+import { loadSummary, describeError } from '../api.js';
 import { isFinished, isLive, hasScore, stageFR, statusFR, headToHead, teamStats } from '../model.js';
 import { pageHead, compSelect, select, matchRow, loadInto, emptyState, teamLink, crest, teamName, unavailableBox, tiles } from './common.js';
+import { duel } from '../charts.js';
 
 function eventsList(m) {
   const ev = m.events || [];
@@ -15,6 +17,33 @@ function eventsList(m) {
   return h('ul', { class: 'plain events' }, ev.map((e) => h('li', null,
     h('span', { class: 'ev-min' }, e.m || ''), h('b', null, e.p || 'Joueur non précisé'),
     h('span', { class: 'muted' }, ` ${LABEL[e.k]}${e.t != null ? `, ${e.t === (m.home && m.home.id) ? teamName(m.home) : e.t === (m.away && m.away.id) ? teamName(m.away) : ''}` : ''}`))));
+}
+
+function detailCards(D, m) {
+  const wrap = h('div', { class: 'stack' });
+  const first = h('section', { class: 'card' }, h('h2', null, 'Faits de match'), eventsList(m));
+  wrap.append(first);
+  if (!(isFinished(m) || isLive(m))) return wrap;
+  const holder = h('div', { class: 'stack' });
+  wrap.append(holder);
+  loadSummary(D.code, m.id).then((s) => {
+    if (s.events.length) first.replaceChildren(h('h2', null, 'Faits de match'), eventsList({ ...m, events: s.events }));
+    if (s.stats.length) {
+      holder.append(h('section', { class: 'card' }, h('h2', null, 'Statistiques du match'), duel(s.stats.map((x) => ({ label: x.label, a: x.a, b: x.b })), teamName(m.home), teamName(m.away))));
+    }
+    if (s.rosters.length) {
+      const col = (r) => {
+        const t = r.home ? m.home : m.away;
+        const starters = r.players.filter((p) => p.start), subs = r.players.filter((p) => !p.start);
+        return h('div', null, h('h3', null, `${teamName(t)}${r.formation ? `, ${r.formation}` : ''}`),
+          h('ul', { class: 'plain lineup' }, starters.map((p) => h('li', null, h('span', { class: 'no' }, p.no || ''), h('span', null, p.n), p.pos ? h('small', { class: 'muted' }, p.pos) : null))),
+          subs.length ? h('details', null, h('summary', null, `Remplaçants (${subs.length})`), h('ul', { class: 'plain lineup' }, subs.map((p) => h('li', null, h('span', { class: 'no' }, p.no || ''), h('span', null, p.n))))) : null);
+      };
+      holder.append(h('section', { class: 'card' }, h('h2', null, 'Compositions'), h('div', { class: 'grid-2' }, s.rosters.map(col))));
+    }
+    if (!s.events.length && !s.stats.length && !s.rosters.length) holder.append(unavailableBox('Détails du match', 'La source ne fournit ni buts, ni statistiques, ni compositions pour cette rencontre.'));
+  }).catch((e) => holder.append(unavailableBox('Détails du match', `Non disponibles pour le moment (${describeError(e)}).`)));
+  return wrap;
 }
 
 function dayGroups(list) {
@@ -98,17 +127,17 @@ function detail(ctx, args) {
       h('a', { class: 'btn ghost small', href: '#/matchs' }, 'Tous les matchs')));
     const score = hasScore(m) && (isFinished(m) || isLive(m));
     box.append(h('section', { class: 'card scoreboard' },
-      h('div', { class: 'sb-team' }, crest(m.home, 56), teamLink(D.code, m.home, { long: true })),
+      h('div', { class: 'sb-team' }, crest(m.home, 56), m.home ? h('a', { class: 'tm', href: `#/equipes/${D.code}/${m.home.id}` }, m.home.name) : 'À déterminer'),
       h('div', { class: 'sb-mid' }, h('span', { class: 'sb-score' }, score ? `${m.hs} – ${m.as}` : fmtTimeOfDay(m.date)),
         h('span', { class: 'sb-state' }, isLive(m) ? h('span', { class: 'live-tag' }, statusFR(m.status)) : statusFR(m.status)),
         isFinished(m) && m.hh != null ? h('span', { class: 'muted' }, `Mi-temps : ${m.hh} – ${m.ha}`) : null),
-      h('div', { class: 'sb-team' }, crest(m.away, 56), teamLink(D.code, m.away, { long: true }))));
+      h('div', { class: 'sb-team' }, crest(m.away, 56), m.away ? h('a', { class: 'tm', href: `#/equipes/${D.code}/${m.away.id}` }, m.away.name) : 'À déterminer')));
     box.append(h('section', { class: 'card' }, h('h2', null, 'Informations'),
       h('dl', { class: 'facts wide' },
         h('div', null, h('dt', null, 'Date'), h('dd', null, fmtFull(m.date))),
         m.venue ? h('div', null, h('dt', null, 'Stade'), h('dd', null, m.venue)) : null,
         m.duration && m.duration !== 'REGULAR' ? h('div', null, h('dt', null, 'Déroulement'), h('dd', null, m.duration === 'EXTRA_TIME' ? 'Prolongations' : m.duration === 'PENALTY_SHOOTOUT' ? 'Tirs au but' : m.duration)) : null)));
-    box.append(h('section', { class: 'card' }, h('h2', null, 'Faits de match'), eventsList(m)));
+    box.append(detailCards(D, m));
     if (m.home && m.away) {
       const hh = headToHead(D, m.home.id, m.away.id).games.filter((x) => x.id !== m.id);
       const sa = teamStats(D, m.home.id), sb = teamStats(D, m.away.id);

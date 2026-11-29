@@ -397,3 +397,5 @@ a.tm:hover span { text-decoration: underline; text-decoration-color: var(--red);
 }
 .ev-min { display: inline-block; min-width: 3.2rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .events li { padding: 0.15rem 0; }
+.lineup li { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: 0.5rem; padding: 0.15rem 0; }
+.lineup .no { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }

@@ -227,3 +227,43 @@ export async function loadToday() {
   results.forEach((r) => { if (r.status === 'fulfilled') { Object.assign(teams, r.value.teams); rows.push(...r.value.rows); } });
   return { teams, rows, t: Date.now() };
 }
+
+// ---------- fiche détaillée d'un match (buts, cartons, compositions, statistiques) ----------
+const FR_STATS = [
+  ['possessionPct', 'Possession (%)'], ['totalShots', 'Tirs'], ['shotsOnTarget', 'Tirs cadrés'], ['wonCorners', 'Corners'],
+  ['foulsCommitted', 'Fautes'], ['offsides', 'Hors-jeu'], ['saves', 'Arrêts'], ['yellowCards', 'Cartons jaunes'], ['redCards', 'Cartons rouges'],
+];
+const KIND_BY_TEXT = [[/own goal/i, 'own'], [/penalty.*(goal|scored)|goal.*penalty/i, 'pen'], [/^goal|goal$|scored/i, 'goal'], [/yellow/i, 'yellow'], [/red card/i, 'red'], [/substitution/i, 'sub']];
+
+export async function loadSummary(code, eventId) {
+  const k = `foot:s1:${code}:${eventId}`;
+  const hit = store.get(k);
+  if (hit && Date.now() - hit.t < (hit.done ? 24 * 3600e3 : 60e3)) return hit.v;
+  const j = await getJSON(`${BASE}/site/v2/sports/soccer/${slugOf(code)}/summary?event=${eventId}`, { retries: 1 });
+  const events = [];
+  for (const e of j.keyEvents || []) {
+    const text = (e.type && (e.type.text || e.type.type)) || '';
+    const hitK = KIND_BY_TEXT.find(([re]) => re.test(text));
+    const kind = e.scoringPlay ? (/own/i.test(text) ? 'own' : /penalty/i.test(text) ? 'pen' : 'goal') : hitK ? hitK[1] : null;
+    if (!kind || kind === 'sub') continue;
+    const who = e.participants && e.participants[0] && e.participants[0].athlete;
+    events.push({ k: kind, m: (e.clock && e.clock.displayValue) || '', t: e.team && e.team.id != null ? +e.team.id : null, p: who ? who.displayName || null : null });
+  }
+  const rosters = (j.rosters || []).map((r) => ({
+    t: r.team && r.team.id != null ? +r.team.id : null, home: r.homeAway === 'home', formation: r.formation || null,
+    players: (r.roster || []).map((p) => ({ n: p.athlete && p.athlete.displayName, no: p.jersey || null, pos: (p.position && p.position.abbreviation) || null, start: !!p.starter }))
+      .filter((p) => p.n),
+  })).filter((r) => r.players.length);
+  const stats = [];
+  const teams = (j.boxscore && j.boxscore.teams) || [];
+  if (teams.length === 2) {
+    for (const [name, label] of FR_STATS) {
+      const val = (tm) => { const s = (tm.statistics || []).find((x) => x.name === name); return s ? (s.displayValue != null ? s.displayValue : s.value) : null; };
+      const a = val(teams[0]), b = val(teams[1]);
+      if (a != null && b != null) stats.push({ label, a: +a, b: +b, ta: teams[0].team && +teams[0].team.id, tb: teams[1].team && +teams[1].team.id });
+    }
+  }
+  const v = { events, rosters, stats };
+  store.set(k, { t: Date.now(), done: !!(j.header && j.header.competitions && j.header.competitions[0] && j.header.competitions[0].status && j.header.competitions[0].status.type && j.header.competitions[0].status.type.completed), v });
+  return v;
+}
