@@ -19,7 +19,7 @@ function eventsList(m) {
     h('span', { class: 'muted' }, ` ${LABEL[e.k]}${e.t != null ? `, ${e.t === (m.home && m.home.id) ? teamName(m.home) : e.t === (m.away && m.away.id) ? teamName(m.away) : ''}` : ''}`))));
 }
 
-function detailCards(D, m) {
+export function detailCards(D, m) {
   const wrap = h('div', { class: 'stack' });
   const first = h('section', { class: 'card' }, h('h2', null, 'Faits de match'), eventsList(m));
   wrap.append(first);
@@ -136,8 +136,9 @@ function detail(ctx, args) {
       h('dl', { class: 'facts wide' },
         h('div', null, h('dt', null, 'Date'), h('dd', null, fmtFull(m.date))),
         m.venue ? h('div', null, h('dt', null, 'Stade'), h('dd', null, m.venue)) : null,
+        m.ref ? h('div', null, h('dt', null, 'Arbitre'), h('dd', null, m.ref)) : null,
         m.duration && m.duration !== 'REGULAR' ? h('div', null, h('dt', null, 'Déroulement'), h('dd', null, m.duration === 'EXTRA_TIME' ? 'Prolongations' : m.duration === 'PENALTY_SHOOTOUT' ? 'Tirs au but' : m.duration)) : null)));
-    box.append(detailCards(D, m));
+    box.append(h('section', { class: 'card' }, h('h2', null, 'Faits de match'), unavailableBox('Buts, compositions et statistiques du match', 'La source des classements et des résultats ne les fournit pas. Pendant les matchs, la page Direct les affiche quand la source des scores du jour les publie.')));
     if (m.home && m.away) {
       const hh = headToHead(D, m.home.id, m.away.id).games.filter((x) => x.id !== m.id);
       const sa = teamStats(D, m.home.id), sb = teamStats(D, m.away.id);

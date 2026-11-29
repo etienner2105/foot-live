@@ -1,6 +1,8 @@
-// Accès aux données : API publique d'ESPN (calendriers, scores, classements, buts), sans clé ni compte.
-// Les réponses sont réduites à l'essentiel et mises en cache dans le navigateur pour limiter les appels.
-// Rien n'est inventé : ce que le service ne fournit pas reste absent.
+// Accès aux données.
+// - Classements, calendriers, résultats, buteurs : fichiers data/*.json générés toutes les 30 minutes par
+//   GitHub Actions à partir de football-data.org (clé gardée dans les secrets du dépôt, jamais dans le site).
+// - Scores du jour et détail des matchs en cours : API publique d'ESPN, appelée directement (sans clé).
+// Rien n'est inventé : ce qu'une source ne fournit pas reste absent.
 
 import { store } from './util.js';
 
@@ -45,7 +47,7 @@ export async function getJSON(url, { retries = 2 } = {}) {
 
 export function describeError(e) {
   switch (e && e.kind) {
-    case 'notfound': return 'aucune donnée publiée pour cette demande';
+    case 'notfound': return 'les données de la saison n’ont pas encore été préparées par GitHub (première mise à jour en attente)';
     case 'rate': return 'trop de requêtes, réessaie dans une minute';
     case 'network': return 'le service n’est pas joignable (réseau coupé ou accès bloqué)';
     case 'server': return `le service a répondu par une erreur (${e.status})`;
@@ -128,106 +130,46 @@ function mergeMatches(oldC, newC) {
   return { teams, rows: [...byId.values()] };
 }
 
-function compactStandings(j) {
-  const child = ((j && j.children) || [])[0];
-  const entries = (child && child.standings && child.standings.entries) || [];
-  const rows = entries.map((e, i) => {
-    const st = {};
-    (e.stats || []).forEach((x) => { st[x.name || x.type] = x.value; });
-    const num = (k) => (st[k] == null || isNaN(+st[k]) ? null : +st[k]);
-    return { pos: num('rank') || i + 1, t: teamOf(e.team), p: num('gamesPlayed'), w: num('wins'), d: num('ties'), l: num('losses'), pts: num('points'), gf: num('pointsFor'), ga: num('pointsAgainst'), gd: num('pointDifferential') };
-  }).filter((r) => r.t).sort((a, b) => a.pos - b.pos);
-  return { total: rows, home: [], away: [], season: { start: null, end: null, md: null } };
-}
-
-// ---------- calendrier ----------
-const ymd = (d) => d.toISOString().slice(0, 10).replace(/-/g, '');
-function seasonStart(now = new Date()) {
-  const y = now.getUTCMonth() >= 6 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
-  return new Date(Date.UTC(y, 6, 1));
-}
-function monthChunks(from, to) {
-  const out = [];
-  let cur = new Date(from);
-  while (cur < to) {
-    const end = new Date(Math.min(Date.UTC(cur.getUTCFullYear(), cur.getUTCMonth() + 1, 0), to.getTime()));
-    out.push([ymd(cur), ymd(end)]);
-    cur = new Date(Date.UTC(cur.getUTCFullYear(), cur.getUTCMonth() + 1, 1));
-  }
-  return out;
-}
-async function scoreboard(slug, range, code) {
-  const url = `${BASE}/site/v2/sports/soccer/${slug}/scoreboard?dates=${range[0]}-${range[1]}`;
-  let j;
-  try { j = await getJSON(`${url}&limit=500`, { retries: 1 }); } catch (e) { j = await getJSON(url, { retries: 1 }); }
-  return compactEvents(j.events, code);
-}
-
-// ---------- chargement d'une compétition ----------
-const key = (code) => `foot:c4:${code}`;
-const TTL = 10 * 60e3;
+// ---------- données de saison (fichiers générés par GitHub Actions) ----------
+const REPO_RAW = 'https://raw.githubusercontent.com/etienner2105/foot-live/main/data';
+const key = (code) => `foot:c5:${code}`;
+const TTL = 5 * 60e3;
 const inflight = new Map();
 export const cachedComp = (code) => store.get(key(code));
+
+async function fetchData(code) {
+  const bucket = Math.floor(Date.now() / 300e3);
+  const urls = [`${REPO_RAW}/${code}.json?v=${bucket}`, `data/${code}.json?v=${bucket}`];
+  let last = new ApiError('network');
+  for (const u of urls) {
+    try {
+      const res = await fetch(u, { headers: { Accept: 'application/json' } });
+      if (res.status === 404) { last = new ApiError('notfound', 404); continue; }
+      if (!res.ok) { last = new ApiError('server', res.status); continue; }
+      return await res.json();
+    } catch (e) { last = new ApiError('network'); }
+  }
+  throw last;
+}
 
 export function loadComp(code, { force = false } = {}) {
   if (inflight.has(code)) return inflight.get(code);
   const p = (async () => {
-    const slug = slugOf(code);
-    const old = store.get(key(code)) || {};
-    if (old.t && Date.now() - old.t < TTL && !force) return { ...old, warnings: [], stale: false };
-    const out = { ...old, warnings: [] };
-    try { out.standings = compactStandings(await getJSON(`${BASE}/v2/sports/soccer/${slug}/standings`)); } catch (e) { out.warnings.push('classement'); out.lastError = e.kind; }
-    try {
-      const now = new Date();
-      let acc = old.matches || null;
-      const end = new Date(Date.UTC(seasonStart(now).getUTCFullYear() + 1, 5, 30));
-      let ranges;
-      if (acc && acc.rows.length) {
-        const from = new Date(Math.max(seasonStart(now).getTime(), now.getTime() - 35 * 864e5));
-        const to = new Date(Math.min(end.getTime(), now.getTime() + 40 * 864e5));
-        ranges = monthChunks(from, to);
-      } else ranges = monthChunks(seasonStart(now), end);
-      let got = 0, failed = 0;
-      for (const r of ranges) {
-        try { acc = mergeMatches(acc, await scoreboard(slug, r, code)); got++; } catch (e) { failed++; out.lastError = e.kind; }
-      }
-      out.diag = { scoreboardRows: acc ? acc.rows.length : 0, failed, chunks: ranges.length };
-      // Les matchs à venir ne sont pas toujours dans le calendrier général : on lit alors le calendrier de
-      // chaque équipe du classement (au plus toutes les 6 h, car cela représente une vingtaine de requêtes).
-      const upcoming = (r) => r.st === 'TIMED' && Date.parse(r.d) > now.getTime();
-      const needFixtures = !acc || !acc.rows.some(upcoming);
-      out.fxT = old.fxT || null;
-      if (needFixtures && out.standings && out.standings.total.length && (!old.fxT || now.getTime() - old.fxT > 6 * 3600e3)) {
-        const ids = new Set(out.standings.total.map((r) => r.t.id));
-        let n = 0;
-        for (const r of out.standings.total) {
-          try {
-            const j = await getJSON(`${BASE}/site/v2/sports/soccer/${slug}/teams/${r.t.id}/schedule?season=${seasonStart(now).getUTCFullYear()}`, { retries: 1 });
-            const evs = (j.events || []).filter((ev) => {
-              const lg = (ev.league && (ev.league.slug || ev.league.abbreviation)) || ev.leagueSlug || null;
-              if (lg) return String(lg).toLowerCase() === slug;
-              if (code === 'CL') return false; // sans indication de compétition, on ne mélange pas avec les championnats
-              const cs = ((ev.competitions || [])[0] || {}).competitors || [];
-              return cs.length === 2 && cs.every((c) => c.team && ids.has(+c.team.id));
-            });
-            const part = compactEvents(evs, code);
-            if (part.rows.length) { acc = mergeMatches(acc, part); n++; }
-          } catch (e) { /* équipe ignorée */ }
-        }
-        out.fxT = now.getTime();
-        out.diag.fallbackTeams = n;
-      }
-      if (failed) out.warnings.push(got ? 'calendrier partiel' : 'matchs');
-      if (acc) out.matches = acc;
-    } catch (e) { out.warnings.push('matchs'); out.lastError = e.kind; }
-    if (!out.standings && !out.matches) throw new ApiError(out.lastError || 'server');
-    if (out.warnings.length < 2) out.t = Date.now();
-    out.stale = out.warnings.length > 0;
-    store.set(key(code), { t: out.t, standings: out.standings, matches: out.matches, diag: out.diag, fxT: out.fxT });
-    return out;
+    const old = store.get(key(code));
+    if (old && old.fetchedAt && Date.now() - old.fetchedAt < TTL && !force) return { ...old, warnings: [], stale: false };
+    const j = await fetchData(code);
+    const out = { t: j.t || null, fetchedAt: Date.now(), standings: j.standings || null, matches: j.matches || null, scorers: j.scorers || null };
+    store.set(key(code), out);
+    return { ...out, warnings: [], stale: false };
   })().finally(() => inflight.delete(code));
   inflight.set(code, p);
   return p;
+}
+
+const ymd = (d) => d.toISOString().slice(0, 10).replace(/-/g, '');
+async function scoreboard(slug, range, code) {
+  const j = await getJSON(`${BASE}/site/v2/sports/soccer/${slug}/scoreboard?dates=${range[0]}-${range[1]}`, { retries: 1 });
+  return compactEvents(j.events, code);
 }
 
 // Matchs d'hier, d'aujourd'hui et de demain pour les six compétitions.
@@ -278,36 +220,5 @@ export async function loadSummary(code, eventId) {
   }
   const v = { events, rosters, stats };
   store.set(k, { t: Date.now(), done: !!(j.header && j.header.competitions && j.header.competitions[0] && j.header.competitions[0].status && j.header.competitions[0].status.type && j.header.competitions[0].status.type.completed), v });
-  return v;
-}
-
-// ---------- statistiques par joueur (passes décisives, matchs, cartons…) ----------
-// Endpoint utilisé par les pages de statistiques d'ESPN. Sa forme n'est pas documentée : l'analyse est
-// volontairement tolérante, et tout ce qui n'est pas reconnu reste absent.
-const PLAYER_STATS = { goals: 'g', totalGoals: 'g', goalAssists: 'a', assists: 'a', appearances: 'p', gamesPlayed: 'p', yellowCards: 'y', redCards: 'r', shotsOnTarget: 'sot', totalShots: 'sh', saves: 'sv' };
-
-export async function loadPlayers(code) {
-  const k = `foot:p1:${code}`;
-  const hit = store.get(k);
-  if (hit && Date.now() - hit.t < 3 * 3600e3) return hit.v;
-  const year = seasonStart().getUTCFullYear();
-  const j = await getJSON(`https://site.web.api.espn.com/apis/common/v3/sports/soccer/${slugOf(code)}/statistics/byathlete?season=${year}&limit=100&page=1`, { retries: 1 });
-  const top = {};
-  (j.categories || []).forEach((c) => { top[c.name] = c.names || []; });
-  const rows = [];
-  for (const a of j.athletes || []) {
-    const ath = a.athlete || {};
-    if (!ath.displayName) continue;
-    const st = {};
-    for (const c of a.categories || []) {
-      const names = c.names || top[c.name] || [];
-      const vals = c.values || c.totals || [];
-      names.forEach((n, i) => { const key = PLAYER_STATS[n]; const v = vals[i]; if (key && v != null && !isNaN(parseFloat(v)) && st[key] == null) st[key] = parseFloat(v); });
-    }
-    if (!Object.keys(st).length) continue;
-    rows.push({ id: ath.id || null, name: ath.displayName, team: ath.teamShortName || ath.teamName || (ath.team && (ath.team.shortDisplayName || ath.team.displayName)) || null, st });
-  }
-  const v = { rows, total: (j.pagination && j.pagination.count) || null };
-  store.set(k, { t: Date.now(), v });
   return v;
 }

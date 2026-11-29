@@ -2,18 +2,23 @@
 
 Application web (installable) de suivi du football : tableau de bord, classements, matchs, scores du jour, équipes, buteurs, statistiques, comparateur d'équipes et actualités, pour la Ligue 1, la Premier League, la Liga, la Serie A, la Bundesliga et la Ligue des champions.
 
-Site statique : aucun serveur, aucune compilation, aucune clé ni compte. Hébergé avec GitHub Pages (Settings → Pages → branche `main`, dossier `/`).
+Site statique hébergé avec GitHub Pages (Settings → Pages → branche `main`, dossier `/`).
 
-## Données
+## Comment arrivent les données
 
-Source : l'API publique d'ESPN (calendriers, scores, classements, buts et cartons des matchs). C'est une interface non documentée officiellement : elle peut changer sans préavis. Quand une donnée n'est pas fournie, la page l'indique au lieu de la remplir.
+- **Classements, calendriers, résultats, buteurs** : un workflow GitHub Actions (`.github/workflows/update-data.yml`) appelle [football-data.org](https://www.football-data.org/) toutes les 30 minutes et enregistre le résultat dans `data/*.json`. L'application lit ces fichiers. La clé API est dans le secret de dépôt `FD_KEY` (Settings → Secrets and variables → Actions) : elle n'apparaît jamais dans le site.
+- **Scores du jour et détail des matchs en cours** (page Direct) : API publique d'ESPN, appelée directement par le navigateur, sans clé, toutes les minutes.
 
-- Les buteurs sont calculés en additionnant les buts relevés dans les matchs ; un avertissement signale quand le détail est incomplet.
-- Le classement domicile / extérieur est recalculé à partir des scores.
-- La forme (5 derniers matchs) et toutes les statistiques sont calculées à partir des scores.
-- La page « Direct » relève les scores chaque minute : ce n'est pas un flux en temps réel.
+Premier lancement : après avoir créé le secret `FD_KEY`, ouvrir l'onglet Actions, choisir « Mettre à jour les données » puis « Run workflow ».
+
+Rien n'est inventé : quand une source ne fournit pas une donnée, la page l'indique.
+
+## Limites
+
+- L'offre gratuite de football-data.org ne fournit pas les compositions ni les statistiques de match.
+- La page Direct n'est pas du temps réel strict (relevé chaque minute).
 - Les actualités sont des résumés construits à partir des scores, avec des liens vers les sites officiels.
 
 ## Structure
 
-`index.html`, `css/app.css`, `js/` (modules ES : `api`, `model`, `charts`, `util`, `views/*`), `sw.js` (hors ligne), `manifest.webmanifest`.
+`index.html`, `css/app.css`, `js/` (modules ES), `scripts/fetch.mjs` (récupération des données), `data/` (fichiers générés), `sw.js` (hors ligne), `manifest.webmanifest`.

@@ -112,9 +112,9 @@ export function matchState(m) {
   return h('span', { class: 'muted' }, fmtTimeOfDay(m.date));
 }
 
-export function matchRow(m, code, { day = false, comp } = {}) {
+export function matchRow(m, code, { day = false, comp, base = '#/match' } = {}) {
   const score = hasScore(m) && (isFinished(m) || isLive(m));
-  return h('a', { class: 'match' + (isLive(m) ? ' is-live' : ''), href: `#/match/${code}/${m.id}`, 'aria-label': `${teamName(m.home)} contre ${teamName(m.away)}` },
+  return h('a', { class: 'match' + (isLive(m) ? ' is-live' : ''), href: `${base}/${code}/${m.id}`, 'aria-label': `${teamName(m.home)} contre ${teamName(m.away)}` },
     h('span', { class: 'm-when' }, day ? h('small', null, fmtDayShort(m.date)) : null, matchState(m)),
     h('span', { class: 'm-team h' }, h('span', null, teamName(m.home)), crest(m.home)),
     h('span', { class: 'm-score' }, score ? `${m.hs} – ${m.as}` : 'vs'),

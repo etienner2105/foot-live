@@ -74,7 +74,7 @@ export function render(ctx) {
         { label: 'Matchs nuls', value: Math.round(st.draw * 100) + ' %' },
       ]) : emptyState('Pas encore de statistiques', 'Elles se calculent à partir des matchs terminés.')));
     wrap.append(grid2);
-    if (D.updatedAt) wrap.append(h('p', { class: 'note' }, `Données de la compétition actualisées le ${fmtStamp(D.updatedAt)}. Les scores peuvent avoir quelques instants de retard.`));
+    if (D.updatedAt) wrap.append(h('p', { class: 'note' }, `Données générées le ${fmtStamp(D.updatedAt)} (vérifiées toutes les 30 minutes). Pour les scores en cours, ouvre la page Direct.`));
     return wrap;
   });
   return root;

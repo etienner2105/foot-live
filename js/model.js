@@ -75,7 +75,9 @@ export function buildComp(raw, comp) {
     diag: raw.diag || null, updatedAt: raw.t || null, stale: !!raw.stale, warnings: raw.warnings || [],
     hasLeagueTable: !!(table && table.total.length),
   };
-  D.scorers = computeScorers(finished);
+  D.scorers = raw.scorers && raw.scorers.length
+    ? { coverage: 1, list: raw.scorers.map((x) => ({ name: x.name, nat: x.nat, team: x.t ? { id: x.t.id, name: x.t.n, short: x.t.s, tla: x.t.t, crest: x.t.c } : null, goals: x.g, assists: x.a, pens: x.pen, played: x.p })) }
+    : computeScorers(finished);
   D.currentMd = apiMd != null ? apiMd : (finished.length ? finished[finished.length - 1].md : mds[0] || null);
   return D;
 }
