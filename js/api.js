@@ -155,7 +155,9 @@ function monthChunks(from, to) {
   return out;
 }
 async function scoreboard(slug, range, code) {
-  const j = await getJSON(`${BASE}/site/v2/sports/soccer/${slug}/scoreboard?dates=${range[0]}-${range[1]}&limit=500`);
+  const url = `${BASE}/site/v2/sports/soccer/${slug}/scoreboard?dates=${range[0]}-${range[1]}`;
+  let j;
+  try { j = await getJSON(`${url}&limit=500`, { retries: 1 }); } catch (e) { j = await getJSON(url, { retries: 1 }); }
   return compactEvents(j.events, code);
 }
 
@@ -183,12 +185,11 @@ export function loadComp(code, { force = false } = {}) {
         const to = new Date(Math.min(end.getTime(), now.getTime() + 40 * 864e5));
         ranges = monthChunks(from, to);
       } else ranges = monthChunks(seasonStart(now), end);
-      let got = 0;
+      let got = 0, failed = 0;
       for (const r of ranges) {
-        const part = await scoreboard(slug, r, code);
-        acc = mergeMatches(acc, part);
-        got++;
+        try { acc = mergeMatches(acc, await scoreboard(slug, r, code)); got++; } catch (e) { failed++; out.lastError = e.kind; }
       }
+      if (failed) out.warnings.push(got ? 'calendrier partiel' : 'matchs');
       if (got) out.matches = acc;
     } catch (e) { out.warnings.push('matchs'); out.lastError = e.kind; }
     if (!out.standings && !out.matches) throw new ApiError(out.lastError || 'server');

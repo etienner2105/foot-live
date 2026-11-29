@@ -40,7 +40,7 @@ export function render(ctx) {
     } else {
       wrap.append(h('section', { class: 'card hero' }, h('div', { class: 'hero-main' },
         h('div', { class: 'hero-title' }, 'Aucun match à venir'),
-        h('p', { class: 'kicker' }, D.matches.length ? 'Le calendrier publié ne contient plus de match à jouer : la compétition est terminée ou en pause.' : 'Le fournisseur n’a pas publié de calendrier pour cette compétition.'))));
+        h('p', { class: 'kicker' }, D.matches.length ? `La source ne publie aucun match à venir pour cette compétition (${D.matches.length} matchs connus, le dernier le ${fmtDMY(D.matches[D.matches.length - 1].date)}). Elle est terminée, en pause, ou le calendrier n’est pas encore publié.` : 'La source n’a pas publié de calendrier pour cette compétition.'))));
     }
 
     const grid = h('div', { class: 'grid-2' });
